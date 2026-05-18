@@ -1,0 +1,28 @@
+{
+    "langfuse": {
+        "project_name" : "",
+        "environment" : "",
+        "langfuse_public_key": "",
+        "langfuse_secret_key" : "",
+        "langfuse_api_url" : "https://us.cloud.langfuse.com/api/public/otel"
+    },
+    "a365": {
+        "tenant_id": "",
+        "agent_id": "",
+        "service_name": "bedrock-agent-sample",
+        "endpoint_host": "bedrock-agent-runtime.amazonaws.com"
+    },
+    "agent": {
+        "agentId" : "",
+        "agentAliasId" : ""
+    },
+    "user": {
+        "userId" : "",
+        "user_email": "",
+        "user_name": "",
+        "agent_model_id" : ""
+    },
+    "question": {
+        "question" : ""
+    }
+}
