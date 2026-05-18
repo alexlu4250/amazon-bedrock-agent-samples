@@ -408,8 +408,13 @@ def instrument_agent_invocation(func):
         model_id = kwargs.pop("model_id", None)
         save_trace_logs = kwargs.pop("SAVE_TRACE_LOGS", False)
 
-        # Create tracer provider:
-        create_tracer_provider()
+        # Create tracer provider — skipped when the Microsoft OpenTelemetry
+        # Distro owns the singleton TracerProvider (see a365_integration.py).
+        # The Distro sets BEDROCK_OTEL_SKIP_PROVIDER=1 after calling
+        # use_microsoft_opentelemetry(...).
+        import os as _os
+        if not _os.environ.get("BEDROCK_OTEL_SKIP_PROVIDER"):
+            create_tracer_provider()
 
         # Import handlers and set tracer
         from .handlers import set_tracer

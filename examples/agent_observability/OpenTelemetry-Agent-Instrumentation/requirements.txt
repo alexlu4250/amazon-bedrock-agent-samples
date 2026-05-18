@@ -3,3 +3,10 @@ opentelemetry-api>=1.19.0
 opentelemetry-sdk>=1.19.0
 opentelemetry-exporter-otlp>=1.19.0
 wrapt>=1.14.0
+
+# Microsoft Agent 365 / OpenTelemetry Distro integration (see a365_integration.py).
+# Pulls in the OTel SDK, the A365 scope classes, and the A365 HTTP exporter.
+microsoft-opentelemetry
+# Required by the default token resolver (DefaultAzureCredential). Swap for
+# MSAL if you want to use client-credential or certificate auth instead.
+azure-identity
