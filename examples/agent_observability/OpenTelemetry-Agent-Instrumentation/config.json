@@ -6,6 +6,19 @@
         "langfuse_secret_key" : "",
         "langfuse_api_url" : "https://us.cloud.langfuse.com/api/public/otel" // or docker container URL 
     },
+    // To export to the Agent 365 Observability Service instead of Langfuse,
+    // remove the "langfuse" block above (or leave it -- "a365" takes precedence)
+    // and uncomment the block below. Auth uses DefaultAzureCredential
+    // (az login locally, MI in Azure, workload identity in CI).
+    // "a365": {
+    //     "tenant_id": "<your-aad-tenant-id>",
+    //     "agent_id": "<your-agent-id>",
+    //     "cluster_category": "prod",   // prod | gov | dod | mooncake
+    //     "service_name": "BedrockAgent",
+    //     "environment": "production",
+    //     "user_id": "",
+    //     "user_email": ""
+    // },
     "agent": {
         "agentId" : "", 
         "agentAliasId" : ""

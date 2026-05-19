@@ -19,6 +19,15 @@ def create_tracer_provider(
     """
     Create a generic OpenTelemetry TracerProvider configurable for any backend
     """
+    # If the Microsoft OpenTelemetry distro (A365) has already configured the
+    # global TracerProvider, do not overwrite it. The distro owns exporters,
+    # processors and resource attributes; we just reuse its provider so spans
+    # emitted by this example flow into the A365 pipeline.
+    if os.environ.get("USE_A365_DISTRO", "").lower() in ("1", "true", "yes"):
+        provider = trace.get_tracer_provider()
+        if isinstance(provider, TracerProvider):
+            return provider
+
     service_name = service_name or os.environ.get("OTEL_SERVICE_NAME", 
                    os.environ.get("SERVICE_NAME", "opentelemetry-service"))
     environment = environment or os.environ.get("DEPLOYMENT_ENVIRONMENT", "production")
