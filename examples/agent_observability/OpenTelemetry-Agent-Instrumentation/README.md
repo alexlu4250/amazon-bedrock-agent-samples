@@ -14,6 +14,8 @@ As the field of AI observability is still maturing, this implementation adheres 
 - Token usage tracking for LLM operations
 - Standardized attribute naming following OpenLLMetry conventions
 - Compatible with any OpenTelemetry-compatible observability platform (e.g., Langfuse, Grafana, Datadog)
+- Built-in support for the **Microsoft Agent 365 Observability Service** via the
+  `microsoft-opentelemetry` distro (see [Exporting to Agent 365](#exporting-to-agent-365-observability-service))
 - Support for both cloud-hosted and self-hosted options
 - Streaming and non-streaming response support
 - Detailed trace and performance metrics
@@ -109,6 +111,38 @@ Configure the integration using the cloud endpoint of your preferred OpenTelemet
 1. Deploy an OpenTelemetry collector or a compatible observability platform (like Langfuse, Jaeger, etc.) using Docker containers
 2. Configure the integration using your self-hosted endpoint
 3. Ideal for keeping all data within your AWS environment
+
+### Exporting to Agent 365 Observability Service
+
+This sample also supports the **Microsoft Agent 365 Observability Service** via the
+[`microsoft-opentelemetry`](https://pypi.org/project/microsoft-opentelemetry/) distro.
+The distro bundles a `BedrockInstrumentor` that auto-instruments
+`boto3 bedrock-agent-runtime` and exports spans directly to A365 — no OTLP
+endpoint or collector to manage.
+
+1. Install the optional dependencies:
+   ```bash
+   pip install microsoft-opentelemetry azure-identity
+   ```
+2. Replace the `langfuse` block in [config.json](./config.json) with an `a365`
+   block:
+   ```json
+   "a365": {
+       "tenant_id": "<your-aad-tenant-id>",
+       "agent_id": "<your-agent-id>",
+       "cluster_category": "prod"
+   }
+   ```
+3. Sign in so `DefaultAzureCredential` can acquire a token (`az login`, managed
+   identity, or workload identity all work).
+4. Run `python main.py` as usual. The sample will:
+   - call `use_microsoft_opentelemetry(enable_a365=True, a365_enable_observability_exporter=True, ...)`
+   - attach the required `tenant_id` / `agent_id` baggage via `BaggageBuilder`
+   - export spans to the A365 service
+
+> The local `core.configuration.create_tracer_provider` is skipped when
+> `USE_A365_DISTRO=1` (set automatically by the A365 branch) so the distro's
+> TracerProvider, processors and exporter are preserved.
 
 ## Trace Hierarchy
 

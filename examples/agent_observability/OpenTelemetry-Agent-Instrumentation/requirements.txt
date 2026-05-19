@@ -3,3 +3,8 @@ opentelemetry-api>=1.19.0
 opentelemetry-sdk>=1.19.0
 opentelemetry-exporter-otlp>=1.19.0
 wrapt>=1.14.0
+
+# Optional: only needed when exporting to the Agent 365 Observability Service
+# (see the "a365" section in config.json).
+# microsoft-opentelemetry>=1.1.0
+# azure-identity>=1.15.0
