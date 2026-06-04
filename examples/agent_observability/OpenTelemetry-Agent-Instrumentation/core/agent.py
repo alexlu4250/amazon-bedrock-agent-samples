@@ -407,9 +407,10 @@ def instrument_agent_invocation(func):
         streaming = kwargs.get("streaming", False)
         model_id = kwargs.pop("model_id", None)
         save_trace_logs = kwargs.pop("SAVE_TRACE_LOGS", False)
+        configure_tracer_provider = kwargs.pop("configure_tracer_provider", True)
 
-        # Create tracer provider:
-        create_tracer_provider()
+        if configure_tracer_provider:
+            create_tracer_provider()
 
         # Import handlers and set tracer
         from .handlers import set_tracer

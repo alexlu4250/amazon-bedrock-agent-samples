@@ -1,5 +1,6 @@
 {
     "langfuse": {
+        "enabled": false,
         "project_name" : "",
         "environment" : "",
         "langfuse_public_key": "",

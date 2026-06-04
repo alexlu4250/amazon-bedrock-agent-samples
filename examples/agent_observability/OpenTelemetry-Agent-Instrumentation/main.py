@@ -71,17 +71,20 @@ if __name__ == "__main__":
     # A365 Observability — best-effort instrumentation (verify against official sample)
     # A365 auth mode: obo — see: https://learn.microsoft.com/en-us/entra/agent-id/agent-on-behalf-of-oauth-flow
     a365_config = config.get("agent365", {})
+    a365_enabled = bool(a365_config.get("enabled"))
     setup_a365_observability(a365_config)
 
-    # For Langfuse specifically but you can add any other observability provider:
-    if "langfuse" in config:
+    langfuse_config = config.get("langfuse", {})
+    langfuse_enabled = bool(langfuse_config.get("enabled"))
+    project_name = langfuse_config.get("project_name", "")
+    environment = langfuse_config.get("environment", "")
+    langfuse_public_key = langfuse_config.get("langfuse_public_key", "")
+    langfuse_secret_key = langfuse_config.get("langfuse_secret_key", "")
+    langfuse_api_url = "https://us.cloud.langfuse.com"
+
+    if langfuse_enabled:
         os.environ["OTEL_SERVICE_NAME"] = 'Langfuse'
-        os.environ["DEPLOYMENT_ENVIRONMENT"] = config["langfuse"]["environment"]
-        project_name = config["langfuse"]["project_name"]
-        environment = config["langfuse"]["environment"]
-        langfuse_public_key = config["langfuse"]["langfuse_public_key"]
-        langfuse_secret_key = config["langfuse"]["langfuse_secret_key"]
-        langfuse_api_url = "https://us.cloud.langfuse.com"
+        os.environ["DEPLOYMENT_ENVIRONMENT"] = environment
         
         # Create auth header
         auth_token = base64.b64encode(
@@ -136,6 +139,7 @@ if __name__ == "__main__":
             langfuse_public_key=langfuse_public_key,
             langfuse_secret_key=langfuse_secret_key,
             langfuse_api_url=langfuse_api_url,
+            configure_tracer_provider=langfuse_enabled and not a365_enabled,
             streaming=streaming,
             model_id=agent_model_id,
         )

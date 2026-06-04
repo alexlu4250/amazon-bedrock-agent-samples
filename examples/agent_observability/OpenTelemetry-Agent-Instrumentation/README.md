@@ -34,8 +34,8 @@ pip install -r requirements.txt
 
 This sample now also exports traces to **Microsoft Agent 365** via the
 [Microsoft OpenTelemetry Distro](./Microsoft%20OpenTelemetry%20Distro.md), using
-the **On-Behalf-Of (OBO)** auth flow. The Langfuse path is untouched — A365
-runs alongside it.
+the **On-Behalf-Of (OBO)** auth flow. The previous Langfuse OTLP exporter is
+disabled by default so it does not replace the A365 OpenTelemetry provider.
 
 ### Files added
 - [observability/a365_setup.py](observability/a365_setup.py) — calls `use_microsoft_opentelemetry(...)` and provides an `invoke_agent_scope()` context manager wrapping `BaggageBuilder` + `InvokeAgentScope`.
@@ -44,7 +44,8 @@ runs alongside it.
 ### Wiring in [main.py](main.py)
 1. `setup_a365_observability(config["agent365"])` runs once at startup.
 2. The Bedrock invocation is wrapped in `a365_invoke_agent_scope(...)` so each turn produces an `InvokeAgent` span with the right baggage (`tenant.id`, `agent.id`, `conversation.id`).
-3. `shutdown_a365_observability()` flushes spans on exit.
+3. The existing Langfuse tracer-provider setup is skipped unless `langfuse.enabled=true` and A365 is disabled.
+4. `shutdown_a365_observability()` flushes spans on exit.
 
 ### Configuration
 Fill in the `agent365` block in [config.json](config.json):
@@ -66,9 +67,14 @@ export A365_USER_ASSERTION="<signed-in user JWT>"
 python main.py
 ```
 
-When `enabled=false` (default) the A365 wiring is a no-op; the script behaves
-exactly as before. Traces appear in `admin.cloud.microsoft → Advanced Hunting →
-CloudAppEvents` 15–90 minutes after the first successful export.
+When `agent365.enabled=false` (default) the A365 wiring is a no-op. The original
+Langfuse exporter is also disabled by default via `langfuse.enabled=false`, so
+no external exporter is configured until one of those flags is enabled. A365
+traces appear in `admin.cloud.microsoft → Advanced Hunting → CloudAppEvents`
+15–90 minutes after the first successful export.
+
+To re-enable the original Langfuse exporter instead of A365, set
+`langfuse.enabled=true` and leave `agent365.enabled=false`.
 
 ### Notes
 - Because Bedrock Agents have no `TurnContext`, the OBO user assertion must be
