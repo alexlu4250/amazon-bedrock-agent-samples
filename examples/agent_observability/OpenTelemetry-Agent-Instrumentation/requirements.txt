@@ -3,3 +3,7 @@ opentelemetry-api>=1.19.0
 opentelemetry-sdk>=1.19.0
 opentelemetry-exporter-otlp>=1.19.0
 wrapt>=1.14.0
+# A365 Observability — Microsoft OpenTelemetry Distro (OBO)
+microsoft-opentelemetry>=1.1.0
+msal>=1.28.0
+azure-identity>=1.17.0

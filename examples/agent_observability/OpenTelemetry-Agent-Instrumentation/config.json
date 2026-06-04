@@ -6,6 +6,21 @@
         "langfuse_secret_key" : "",
         "langfuse_api_url" : "https://us.cloud.langfuse.com/api/public/otel" // or docker container URL 
     },
+    "agent365": {
+        "enabled": false,
+        "auth_mode": "obo",
+        "tenant_id": "",
+        "agent_id": "",
+        "agent_blueprint_id": "",
+        "agent_name": "Bedrock Agent",
+        "agent_description": "Amazon Bedrock Agent instrumented with Microsoft OpenTelemetry Distro",
+        "agentic_user_id": "",
+        "agentic_user_email": "",
+        "client_id": "",
+        "client_secret": "",
+        "user_assertion_env": "A365_USER_ASSERTION",
+        "observability_scope": "api://9b975845-388f-4429-889e-eab1ef63949c/.default"
+    },
     "agent": {
         "agentId" : "", 
         "agentAliasId" : ""

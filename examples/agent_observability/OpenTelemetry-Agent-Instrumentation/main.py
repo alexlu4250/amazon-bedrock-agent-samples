@@ -7,6 +7,9 @@ import uuid
 import json
 from core.timer_lib import timer
 from core import instrument_agent_invocation, flush_telemetry
+# A365 Observability — best-effort instrumentation (verify against official sample)
+from observability import setup_a365_observability, shutdown_a365_observability
+from observability.a365_setup import invoke_agent_scope as a365_invoke_agent_scope
 
 @instrument_agent_invocation
 def invoke_bedrock_agent(
@@ -64,7 +67,12 @@ if __name__ == "__main__":
     start = time.time()
     with open('config.json', 'r') as config_file:
         config = json.load(config_file)
-    
+
+    # A365 Observability — best-effort instrumentation (verify against official sample)
+    # A365 auth mode: obo — see: https://learn.microsoft.com/en-us/entra/agent-id/agent-on-behalf-of-oauth-flow
+    a365_config = config.get("agent365", {})
+    setup_a365_observability(a365_config)
+
     # For Langfuse specifically but you can add any other observability provider:
     if "langfuse" in config:
         os.environ["OTEL_SERVICE_NAME"] = 'Langfuse'
@@ -103,25 +111,34 @@ if __name__ == "__main__":
     question = config["question"]["question"] # your prompt to the agent
     streaming = False # Set streaming mode: True for streaming final response, False for non-streaming
 
-    # Single invocation that works for both streaming and non-streaming
-    response = invoke_bedrock_agent(
-        inputText=question,
-        agentId=agentId,
-        agentAliasId=agentAliasId,
-        sessionId=sessionId,
-        show_traces=True,
-        SAVE_TRACE_LOGS=True,
-        userId=userId,
-        tags=tags,
-        trace_id=trace_id,
-        project_name=project_name,
-        environment=environment,
-        langfuse_public_key=langfuse_public_key,
-        langfuse_secret_key=langfuse_secret_key,
-        langfuse_api_url=langfuse_api_url,
-        streaming=streaming,
-        model_id=agent_model_id,
-    )
+    # Single invocation that works for both streaming and non-streaming.
+    # A365 Observability — best-effort instrumentation (verify against official sample)
+    # Wrap the invocation in InvokeAgentScope so the turn shows up in MAC. No-op
+    # when A365 is disabled in config.
+    with a365_invoke_agent_scope(
+        a365_config,
+        input_text=question,
+        session_id=sessionId,
+        conversation_id=sessionId,
+    ) as a365_scope:
+        response = invoke_bedrock_agent(
+            inputText=question,
+            agentId=agentId,
+            agentAliasId=agentAliasId,
+            sessionId=sessionId,
+            show_traces=True,
+            SAVE_TRACE_LOGS=True,
+            userId=userId,
+            tags=tags,
+            trace_id=trace_id,
+            project_name=project_name,
+            environment=environment,
+            langfuse_public_key=langfuse_public_key,
+            langfuse_secret_key=langfuse_secret_key,
+            langfuse_api_url=langfuse_api_url,
+            streaming=streaming,
+            model_id=agent_model_id,
+        )
 
     # Handle the response appropriately based on streaming mode
     if isinstance(response, dict) and "error" in response:
@@ -151,4 +168,6 @@ if __name__ == "__main__":
 
     # Flush telemetry data
     flush_telemetry()
+    # A365 Observability — best-effort instrumentation (verify against official sample)
+    shutdown_a365_observability()
     timer.reset_all()

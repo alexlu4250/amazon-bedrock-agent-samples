@@ -30,6 +30,63 @@ As the field of AI observability is still maturing, this implementation adheres 
 pip install -r requirements.txt
 ```
 
+## Microsoft Agent 365 Observability (OBO)
+
+This sample now also exports traces to **Microsoft Agent 365** via the
+[Microsoft OpenTelemetry Distro](./Microsoft%20OpenTelemetry%20Distro.md), using
+the **On-Behalf-Of (OBO)** auth flow. The Langfuse path is untouched — A365
+runs alongside it.
+
+### Files added
+- [observability/a365_setup.py](observability/a365_setup.py) — calls `use_microsoft_opentelemetry(...)` and provides an `invoke_agent_scope()` context manager wrapping `BaggageBuilder` + `InvokeAgentScope`.
+- [observability/token_cache.py](observability/token_cache.py) — in-memory token cache + MSAL OBO exchange (`acquire_token_on_behalf_of`) targeting the Observability API scope.
+
+### Wiring in [main.py](main.py)
+1. `setup_a365_observability(config["agent365"])` runs once at startup.
+2. The Bedrock invocation is wrapped in `a365_invoke_agent_scope(...)` so each turn produces an `InvokeAgent` span with the right baggage (`tenant.id`, `agent.id`, `conversation.id`).
+3. `shutdown_a365_observability()` flushes spans on exit.
+
+### Configuration
+Fill in the `agent365` block in [config.json](config.json):
+
+| Key | Purpose |
+| --- | --- |
+| `enabled` | Set `true` to turn on the A365 exporter (defaults to `false` — no-op until enabled). |
+| `auth_mode` | `obo`. |
+| `tenant_id`, `agent_id`, `agent_blueprint_id` | Identity values from `a365 setup all`. |
+| `client_id`, `client_secret` | Custom client app credentials used for the OBO exchange. Can also be supplied via `A365_CLIENT_ID` / `A365_CLIENT_SECRET` env vars. |
+| `user_assertion_env` | Name of the env var (default `A365_USER_ASSERTION`) holding the signed-in user's JWT to exchange via OBO. |
+| `observability_scope` | Defaults to `api://9b975845-388f-4429-889e-eab1ef63949c/.default`. |
+| `agentic_user_id`, `agentic_user_email` | Optional — populate `AgentDetails` for richer attribution. |
+
+### Running with A365
+```bash
+pip install -r requirements.txt
+export A365_USER_ASSERTION="<signed-in user JWT>"
+python main.py
+```
+
+When `enabled=false` (default) the A365 wiring is a no-op; the script behaves
+exactly as before. Traces appear in `admin.cloud.microsoft → Advanced Hunting →
+CloudAppEvents` 15–90 minutes after the first successful export.
+
+### Notes
+- Because Bedrock Agents have no `TurnContext`, the OBO user assertion must be
+  supplied externally (env var or your own wiring). For a hosted API scenario,
+  set `A365_USER_ASSERTION` to the inbound bearer token before invoking the
+  agent.
+- This sample wires `InvokeAgentScope` only. For full store-publishing
+  compliance, also wrap your custom tool calls in `ExecuteToolScope` and any
+  direct LLM calls in `InferenceScope`. See the
+  [Microsoft OpenTelemetry Distro](./Microsoft%20OpenTelemetry%20Distro.md) doc
+  for examples.
+
+## Original setup (continues below)
+
+```bash
+pip install -r requirements.txt
+```
+
 ### Configuration
 1. Add the following information in `config.json`
 2. Fill in your OpenTelemetry endpoint credentials, agent details, and other settings
