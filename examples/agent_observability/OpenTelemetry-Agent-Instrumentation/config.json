@@ -5,7 +5,7 @@
         "environment" : "",
         "langfuse_public_key": "",
         "langfuse_secret_key" : "",
-        "langfuse_api_url" : "https://us.cloud.langfuse.com/api/public/otel" // or docker container URL 
+        "langfuse_api_url" : "https://us.cloud.langfuse.com/api/public/otel"
     },
     "agent365": {
         "enabled": false,
@@ -23,14 +23,14 @@
         "observability_scope": "api://9b975845-388f-4429-889e-eab1ef63949c/.default"
     },
     "agent": {
-        "agentId" : "", 
-        "agentAliasId" : ""
+        "agentId" : "MIJESBHID2", 
+        "agentAliasId" : "FUWVRDRWCK"
     },
     "user": {
-        "userId" : "",
-        "agent_model_id" : ""
+        "userId" : "poc-user",
+        "agent_model_id" : "us.anthropic.claude-3-5-haiku-20241022-v1:0"
     },
     "question": {
-        "question" : ""
+        "question" : "Look up the profile for user id 1234 and summarize what you find."
     }
 }
