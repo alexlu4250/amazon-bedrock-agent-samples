@@ -8,7 +8,12 @@ import json
 from core.timer_lib import timer
 from core import instrument_agent_invocation, flush_telemetry
 # A365 Observability — best-effort instrumentation (verify against official sample)
-from observability import setup_a365_observability, shutdown_a365_observability
+from observability import (
+    setup_a365_observability,
+    shutdown_a365_observability,
+    install_a365_payload_dumper,
+    install_otel_file_exporter,
+)
 from observability.a365_setup import invoke_agent_scope as a365_invoke_agent_scope
 
 @instrument_agent_invocation
@@ -16,6 +21,14 @@ def invoke_bedrock_agent(
     inputText: str, agentId: str, agentAliasId: str, sessionId: str, **kwargs
 ):
     """Invoke a Bedrock Agent with instrumentation for Langfuse."""
+    # MOCK_BEDROCK=1 short-circuits the real API and returns a synthetic
+    # response so the trace handlers (and A365 InferenceScope / ExecuteToolScope)
+    # still fire when Bedrock quota is exhausted.
+    from mock_bedrock import is_enabled as _mock_enabled, build_mock_response
+    if _mock_enabled():
+        print("MOCK_BEDROCK=1 -> returning synthetic invoke_agent response.")
+        return build_mock_response(inputText, agentId, agentAliasId, sessionId)
+
     # Create Bedrock client
     bedrock_rt_client = boto3.client("bedrock-agent-runtime")
     use_streaming = kwargs.get("streaming", False)
@@ -72,7 +85,37 @@ if __name__ == "__main__":
     # A365 auth mode: obo — see: https://learn.microsoft.com/en-us/entra/agent-id/agent-on-behalf-of-oauth-flow
     a365_config = config.get("agent365", {})
     a365_enabled = bool(a365_config.get("enabled"))
+    # Truncate previous capture files so each run starts clean.
+    _a365_path = os.environ.get("A365_EXPORT_DUMP_PATH", "a365_export.jsonl")
+    _bedrock_path = os.environ.get("BEDROCK_TRACES_DUMP_PATH", "bedrock_traces.jsonl")
+    _otel_path = os.environ.get("OTEL_SPANS_DUMP_PATH", "otel_spans.jsonl")
+    for _p in (_a365_path, _bedrock_path, _otel_path):
+        try:
+            open(_p, "w", encoding="utf-8").close()
+        except Exception:
+            pass
+    if a365_enabled:
+        # Must install BEFORE setup_a365_observability so the patched __init__
+        # runs when the exporter is constructed.
+        install_a365_payload_dumper(_a365_path)
     setup_a365_observability(a365_config)
+    # Vendor-neutral OTel span dump — captures what any OTLP backend would
+    # receive. Idempotent; safe to call before AND after provider setup.
+    install_otel_file_exporter(_otel_path)
+
+    # Direct-token path: when A365_OBSERVABILITY_TOKEN is set, skip OBO and
+    # use the pre-acquired Bearer token (with scope Agent365.Observability.OtelWrite).
+    if a365_enabled:
+        _direct_token = os.environ.get("A365_OBSERVABILITY_TOKEN", "").strip()
+        if _direct_token:
+            from observability import cache_agentic_token
+            cache_agentic_token(
+                tenant_id=a365_config.get("tenant_id", ""),
+                agent_id=a365_config.get("agent_id", ""),
+                token=_direct_token,
+                ttl_seconds=3000,  # ~50 min; re-export with a fresh token after this
+            )
+            print("A365: cached pre-acquired Observability token from env var.")
 
     langfuse_config = config.get("langfuse", {})
     langfuse_enabled = bool(langfuse_config.get("enabled"))

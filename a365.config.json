@@ -1,0 +1,9 @@
+{
+  "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+  "clientAppId": "c141cd95-90d7-45cb-a7d6-89e89902d6e9",
+  "agentIdentityDisplayName": "poc_user_profile_agent Identity",
+  "agentBlueprintDisplayName": "poc_user_profile_agent Blueprint",
+  "agentDescription": "poc_user_profile_agent",
+  "aiTeammate": false,
+  "useBlueprint": true
+}

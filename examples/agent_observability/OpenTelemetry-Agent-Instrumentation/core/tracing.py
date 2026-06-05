@@ -106,6 +106,10 @@ def flush_telemetry():
         if hasattr(trace_provider, "_active_span_processor"):
             processor = trace_provider._active_span_processor
 
+        if not hasattr(trace_provider, "force_flush"):
+            logger.debug("ℹ️ No tracer provider configured; skipping flush.")
+            return
+
         # Set a longer timeout (30 seconds) to ensure all data is flushed
         success = trace_provider.force_flush(timeout_millis=30000)
 

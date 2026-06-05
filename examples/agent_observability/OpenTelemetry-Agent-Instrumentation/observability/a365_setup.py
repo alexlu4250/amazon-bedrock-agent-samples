@@ -16,6 +16,7 @@ from . import token_cache
 logger = logging.getLogger(__name__)
 
 _initialized = False
+_config: dict = {}
 
 
 def setup_a365_observability(agent365_config: dict) -> bool:
@@ -24,12 +25,13 @@ def setup_a365_observability(agent365_config: dict) -> bool:
     Idempotent: returns False (no-op) if already initialized, if disabled in
     config, or if the distro package isn't installed.
     """
-    global _initialized
+    global _initialized, _config
     if _initialized:
         return False
     if not agent365_config or not agent365_config.get("enabled"):
         logger.info("A365 observability disabled in config; skipping setup.")
         return False
+    _config = agent365_config
 
     try:
         from microsoft.opentelemetry import use_microsoft_opentelemetry  # type: ignore
@@ -146,3 +148,146 @@ def invoke_agent_scope(
         ) as scope:
             scope.record_input_messages([input_text])
             yield scope
+
+
+def _build_agent_details():
+    """Construct AgentDetails from the cached module config. Returns None if missing."""
+    if not _initialized or not _config:
+        return None
+    try:
+        from microsoft.opentelemetry.a365.core import AgentDetails  # type: ignore
+    except ImportError:
+        return None
+    tenant_id = _config.get("tenant_id", "")
+    agent_id = _config.get("agent_id", "")
+    if not tenant_id or not agent_id:
+        return None
+    return AgentDetails(
+        agent_id=agent_id,
+        agent_name=_config.get("agent_name", "Bedrock Agent"),
+        agent_description=_config.get("agent_description", ""),
+        agentic_user_id=_config.get("agentic_user_id", ""),
+        agentic_user_email=_config.get("agentic_user_email", ""),
+        agent_blueprint_id=_config.get("agent_blueprint_id", ""),
+        tenant_id=tenant_id,
+    )
+
+
+@contextmanager
+def inference_scope(
+    *,
+    model_id: str,
+    input_text: str = "",
+    output_text: str = "",
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    provider_name: str = "aws.bedrock",
+):
+    """Open an A365 InferenceScope (operation `chat`) and record messages + tokens.
+
+    No-op (yields None) when A365 isn't initialized or the SDK isn't installed.
+    Calling `record_output_messages` inside the scope emits a child span with
+    operation `output_messages` — both names are A365-recognized.
+    """
+    if not _initialized:
+        yield None
+        return
+    try:
+        from microsoft.opentelemetry.a365.core import (  # type: ignore
+            InferenceScope,
+            InferenceCallDetails,
+            InferenceOperationType,
+            Request,
+        )
+    except ImportError:
+        yield None
+        return
+
+    agent_details = _build_agent_details()
+    if agent_details is None:
+        yield None
+        return
+
+    request = Request(content=input_text or "")
+    details = InferenceCallDetails(
+        operationName=InferenceOperationType.CHAT,
+        model=model_id or "unknown",
+        providerName=provider_name,
+    )
+    try:
+        with InferenceScope.start(
+            request=request,
+            details=details,
+            agent_details=agent_details,
+        ) as scope:
+            try:
+                if input_text:
+                    scope.record_input_messages([input_text])
+                if input_tokens:
+                    scope.record_input_tokens(int(input_tokens))
+                if output_tokens:
+                    scope.record_output_tokens(int(output_tokens))
+                if output_text:
+                    scope.record_output_messages([output_text])
+            except Exception as ex:
+                logger.warning("A365 inference_scope record failed: %s", ex)
+            yield scope
+    except Exception as ex:
+        logger.warning("A365 inference_scope start failed: %s", ex)
+        yield None
+
+
+@contextmanager
+def execute_tool_scope(
+    *,
+    tool_name: str,
+    tool_call_id: str = "",
+    arguments: str = "{}",
+    response: str = "",
+    tool_type: str = "function",
+):
+    """Open an A365 ExecuteToolScope (operation `execute_tool`) and record response.
+
+    No-op (yields None) when A365 isn't initialized or the SDK isn't installed.
+    """
+    if not _initialized:
+        yield None
+        return
+    try:
+        from microsoft.opentelemetry.a365.core import (  # type: ignore
+            ExecuteToolScope,
+            ToolCallDetails,
+            Request,
+        )
+    except ImportError:
+        yield None
+        return
+
+    agent_details = _build_agent_details()
+    if agent_details is None:
+        yield None
+        return
+
+    request = Request(content=arguments or "")
+    details = ToolCallDetails(
+        tool_name=tool_name or "unknown",
+        tool_type=tool_type,
+        tool_call_id=tool_call_id or "unknown",
+        arguments=arguments or "{}",
+    )
+    try:
+        with ExecuteToolScope.start(
+            request=request,
+            details=details,
+            agent_details=agent_details,
+        ) as scope:
+            try:
+                if response:
+                    scope.record_response(response)
+            except Exception as ex:
+                logger.warning("A365 execute_tool_scope record failed: %s", ex)
+            yield scope
+    except Exception as ex:
+        logger.warning("A365 execute_tool_scope start failed: %s", ex)
+        yield None
+

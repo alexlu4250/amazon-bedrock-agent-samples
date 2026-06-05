@@ -69,4 +69,11 @@ def create_tracer_provider(
     
     # Set as global tracer provider
     trace.set_tracer_provider(tracer_provider)
+    # If the vendor-neutral file exporter was requested earlier (before a
+    # provider existed), attach it now.
+    try:
+        from observability.file_span_exporter import install_otel_file_exporter
+        install_otel_file_exporter()
+    except Exception:
+        pass
     return tracer_provider

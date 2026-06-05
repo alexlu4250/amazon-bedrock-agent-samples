@@ -5,6 +5,7 @@ This module processes events as they're received without collecting them.
 
 import json
 import logging
+import os
 import time
 from datetime import datetime, timezone
 from functools import wraps
@@ -27,6 +28,34 @@ class DateTimeEncoder(json.JSONEncoder):
         if isinstance(obj, datetime):
             return obj.isoformat()
         return super().default(obj)
+
+
+def _serialize_bedrock_event(event):
+    """Return a vendor-neutral, replay-friendly view of one Bedrock
+    `invoke_agent()["completion"]` event.
+
+    Matches the wire shape boto3 yields:
+      {"trace": {agentId, agentAliasId, sessionId, eventTime, trace: {...}}}
+      {"chunk": {"bytes": "<utf-8 decoded string>", ...}}
+
+    Contains NO observability-platform-specific values (no tenant id, no
+    Entra agent id, no end-user id/email, etc.). Only the Bedrock-native
+    identifiers carried by the runtime are preserved.
+    """
+    if not isinstance(event, dict):
+        return None
+    if "trace" in event:
+        return {"trace": event["trace"]}
+    if "chunk" in event:
+        chunk = dict(event["chunk"])
+        raw = chunk.get("bytes")
+        if isinstance(raw, (bytes, bytearray)):
+            chunk["bytes"] = raw.decode("utf-8", errors="replace")
+        elif raw is not None and not isinstance(raw, str):
+            chunk["bytes"] = str(raw)
+        return {"chunk": chunk}
+    # Pass through any other event kinds (files, returnControl, ...).
+    return dict(event)
     
 # Class to manage spans during processing
 class SpanManager:
@@ -492,8 +521,42 @@ def instrument_agent_invocation(func):
                         "processing_start_time_iso", processing_start_time_iso
                     )
 
+                    # Vendor-neutral one-time request-context line for replay.
+                    # Bedrock-side identifiers only; no observability-platform
+                    # values are written into bedrock_traces.jsonl.
+                    _bedrock_jsonl_path = os.environ.get(
+                        "BEDROCK_TRACES_DUMP_PATH", "bedrock_traces.jsonl"
+                    )
+                    if save_trace_logs:
+                        try:
+                            with open(_bedrock_jsonl_path, "a", encoding="utf-8") as f:
+                                f.write(json.dumps({"_request": {
+                                    "agentId": agentId,
+                                    "agentAliasId": agentAliasId,
+                                    "sessionId": sessionId,
+                                    "inputText": inputText,
+                                    "enableTrace": True,
+                                }}, ensure_ascii=False))
+                                f.write("\n")
+                        except Exception as e:
+                            logger.error(f"Failed to write _request line: {e}")
+
                     # Process all completion events
                     for event in response["completion"]:
+                        # Vendor-neutral raw Bedrock event dump (one line per
+                        # event). Write BEFORE any processing/mutation so the
+                        # JSONL faithfully mirrors the boto3 EventStream wire
+                        # shape with bytes decoded to UTF-8 strings.
+                        if save_trace_logs:
+                            try:
+                                _serialized = _serialize_bedrock_event(event)
+                                if _serialized is not None:
+                                    with open(_bedrock_jsonl_path, "a", encoding="utf-8") as f:
+                                        f.write(json.dumps(_serialized, cls=DateTimeEncoder, ensure_ascii=False))
+                                        f.write("\n")
+                            except Exception as e:
+                                logger.error(f"Failed to write bedrock_traces.jsonl: {e}")
+
                         # Process text chunks
                         if "chunk" in event:
                             chunk_data = event["chunk"]

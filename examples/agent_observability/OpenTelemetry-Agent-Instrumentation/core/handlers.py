@@ -402,6 +402,36 @@ def handle_llm_invocation(
             # Set LLM span status
             llm_span.set_status(Status(StatusCode.OK))
 
+        # A365 Observability — emit a recognized InferenceScope (operation "chat")
+        # alongside the existing custom "llm" span. No-op when A365 is disabled.
+        try:
+            from observability import inference_scope as _a365_inference_scope
+            _a365_input_text = parent_span.attributes.get(SpanAttributes.LLM_PROMPTS, "")
+            _a365_output_text = ""
+            _a365_in_tokens = 0
+            _a365_out_tokens = 0
+            if "rawResponse" in model_output:
+                _a365_output_text = model_output["rawResponse"].get("content", "") or ""
+            elif "parsedResponse" in model_output:
+                _a365_output_text = model_output["parsedResponse"].get("text", "") or ""
+            if "metadata" in model_output and "usage" in model_output["metadata"]:
+                _a365_usage = model_output["metadata"]["usage"]
+                _a365_in_tokens = _a365_usage.get("inputTokens", 0) or 0
+                _a365_out_tokens = _a365_usage.get("outputTokens", 0) or 0
+            _a365_model = parent_span.attributes.get(
+                SpanAttributes.LLM_REQUEST_MODEL, "unknown"
+            )
+            with _a365_inference_scope(
+                model_id=_a365_model,
+                input_text=_a365_input_text or "",
+                output_text=_a365_output_text,
+                input_tokens=_a365_in_tokens,
+                output_tokens=_a365_out_tokens,
+            ):
+                pass
+        except Exception as _a365_ex:
+            logger.debug("A365 inference_scope emission skipped: %s", _a365_ex)
+
 
 def handle_rationale(
     trace_data: Dict[str, Any], parent_span, llm_span=None, is_orphaned=False
@@ -714,6 +744,28 @@ def handle_action_group(trace_data: Dict[str, Any], parent_span):
 
         # Set status on action_span
         action_span.set_status(Status(StatusCode.OK))
+
+        # A365 Observability — emit a recognized ExecuteToolScope (operation
+        # "execute_tool") with the captured tool input + output. No-op when
+        # A365 is disabled.
+        try:
+            from observability import execute_tool_scope as _a365_execute_tool_scope
+            _a365_tool_name = (
+                action_span.attributes.get("tool.function")
+                or action_span.attributes.get("tool.action_group_name")
+                or "action_group"
+            )
+            _a365_args = action_span.attributes.get("tool.parameters", "{}")
+            _a365_response = action_output.get("text", "") if isinstance(action_output, dict) else ""
+            with _a365_execute_tool_scope(
+                tool_name=str(_a365_tool_name),
+                tool_call_id=trace_id,
+                arguments=str(_a365_args),
+                response=str(_a365_response),
+            ):
+                pass
+        except Exception as _a365_ex:
+            logger.debug("A365 execute_tool_scope emission skipped: %s", _a365_ex)
 
         # End the action_span now that we're done with it
         action_span.end()

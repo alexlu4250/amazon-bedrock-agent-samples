@@ -66,6 +66,7 @@ def process_orchestration_trace(trace_data, parent_span, active_spans_dict):
     trace_id = extract_trace_id(trace_data, "orchestration")
 
     # Get or create orchestration span with proper hierarchy and timing
+    _parent_attrs = getattr(parent_span, "attributes", {}) or {}
     orchestration_span = span_manager.get_or_create_span(
         "orchestration",
         trace_id,
@@ -74,10 +75,10 @@ def process_orchestration_trace(trace_data, parent_span, active_spans_dict):
             SpanAttributes.OPERATION_NAME: SpanKindValues.TASK,
             "trace.type": "ORCHESTRATION",
             SpanAttributes.TRACE_ID: trace_id,
-            SpanAttributes.LLM_REQUEST_MODEL: parent_span.attributes.get(
+            SpanAttributes.LLM_REQUEST_MODEL: _parent_attrs.get(
                 SpanAttributes.LLM_REQUEST_MODEL, "Not-Configured"
             ),
-            "stream_mode": parent_span.attributes.get("stream_mode", False),
+            "stream_mode": _parent_attrs.get("stream_mode", False),
         },  
     )
     # Store in global active_spans for backward compatibility
