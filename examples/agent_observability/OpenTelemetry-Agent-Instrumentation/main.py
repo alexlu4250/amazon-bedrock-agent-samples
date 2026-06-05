@@ -85,6 +85,13 @@ if __name__ == "__main__":
     # A365 auth mode: obo — see: https://learn.microsoft.com/en-us/entra/agent-id/agent-on-behalf-of-oauth-flow
     a365_config = config.get("agent365", {})
     a365_enabled = bool(a365_config.get("enabled"))
+    # Env override: A365_DISABLED=1 forces Pull-mode (no in-process A365 SDK).
+    # Bedrock traces still export to otel_spans.jsonl via the vendor-neutral
+    # OTel file exporter; that file is consumable by an out-of-process
+    # pipeline (e.g. ADF + Azure Function) that adds A365 fields and ships to
+    # the A365 Observability platform.
+    if os.environ.get("A365_DISABLED", "").strip() in ("1", "true", "True"):
+        a365_enabled = False
     # Truncate previous capture files so each run starts clean.
     _a365_path = os.environ.get("A365_EXPORT_DUMP_PATH", "a365_export.jsonl")
     _bedrock_path = os.environ.get("BEDROCK_TRACES_DUMP_PATH", "bedrock_traces.jsonl")
@@ -98,7 +105,7 @@ if __name__ == "__main__":
         # Must install BEFORE setup_a365_observability so the patched __init__
         # runs when the exporter is constructed.
         install_a365_payload_dumper(_a365_path)
-    setup_a365_observability(a365_config)
+        setup_a365_observability(a365_config)
     # Vendor-neutral OTel span dump — captures what any OTLP backend would
     # receive. Idempotent; safe to call before AND after provider setup.
     install_otel_file_exporter(_otel_path)
@@ -182,7 +189,9 @@ if __name__ == "__main__":
             langfuse_public_key=langfuse_public_key,
             langfuse_secret_key=langfuse_secret_key,
             langfuse_api_url=langfuse_api_url,
-            configure_tracer_provider=langfuse_enabled and not a365_enabled,
+            # Need a real SDK TracerProvider whenever A365 isn't installing one,
+            # otherwise otel_spans.jsonl stays empty (Pull-mode breaks).
+            configure_tracer_provider=not a365_enabled,
             streaming=streaming,
             model_id=agent_model_id,
         )
